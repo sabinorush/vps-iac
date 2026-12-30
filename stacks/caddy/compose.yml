@@ -1,0 +1,14 @@
+name: caddy
+services:
+  caddy:
+    build: .
+    image: local/caddy-cloudflare:2.11.9
+    restart: unless-stopped
+    # Rede do host: o firewall do host controla as portas 80/443 e os apps
+    # ficam só em 127.0.0.1, sem portas publicadas pelo Docker.
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /srv/data/caddy/data:/data
+      - /srv/data/caddy/config:/config

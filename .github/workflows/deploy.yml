@@ -1,0 +1,40 @@
+name: Deploy
+
+# A cada merge no main: aplica a Cloudflare e a VPS. Um deploy de cada vez.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Só roda onde há um servidor de verdade: defina a variável DEPLOY_ENABLED=true no repositório.
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+      ANSIBLE_FORCE_COLOR: "0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ vars.SSH_KNOWN_HOSTS }}
+
+      - name: OpenTofu apply
+        run: |
+          sops exec-env secrets/cloudflare.sops.env \
+            'tofu -chdir=tofu apply -input=false -no-color -auto-approve -lock-timeout=5m'
+
+      - name: Ansible
+        working-directory: ansible
+        run: ansible-playbook site.yml -e ansible_ssh_private_key_file=~/.ssh/ci

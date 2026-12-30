@@ -1,0 +1,19 @@
+# Cria o usuário e o banco da stack nos Bancos compartilhados, sem dar a ela acesso de administrador.
+- name: "Criar o usuário e o banco da stack | {{ stack.name }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec -i postgres psql -U postgres -v ON_ERROR_STOP=1
+    stdin: |
+      \set name {{ stack.database }}
+      \set password '{{ db_passwords[stack.database] }}'
+      SELECT format('CREATE ROLE %I LOGIN', :'name')
+        WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'name') \gexec
+      ALTER ROLE :"name" PASSWORD :'password';
+      SELECT format('CREATE DATABASE %I OWNER %I', :'name', :'name')
+        WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
+      \c :"name"
+      {% for extension in ['vector'] + stack.extensions | default([]) %}
+      CREATE EXTENSION IF NOT EXISTS {{ extension }};
+      {% endfor %}
+  no_log: true
+  changed_when: false

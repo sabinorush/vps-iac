@@ -1,0 +1,113 @@
+- name: Conferir se o host é Debian 13
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_major_version'] | int >= 13
+    fail_msg: >-
+      O host está com {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
+      Reinstale a VPS com Debian 13 antes de rodar o playbook.
+    quiet: true
+
+- name: Instalar pacotes base
+  ansible.builtin.apt:
+    lock_timeout: 600 # num host recém-instalado, o apt do próprio sistema pode estar rodando
+    name:
+      - sudo
+      - curl
+      - ca-certificates
+      - nftables
+      - fail2ban
+      - python3-systemd
+      - unattended-upgrades
+      - apt-listchanges
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Criar o usuário de administração
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: sudo
+    append: true
+    shell: /bin/bash
+
+- name: Autorizar as chaves SSH do administrador
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: "{{ admin_ssh_keys | join('\n') }}"
+    exclusive: true
+
+- name: Liberar sudo sem senha para o administrador
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/{{ admin_user }}
+    content: "{{ admin_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Endurecer o SSH
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    mode: "0644"
+    validate: sshd -t -f %s
+  notify: Reiniciar ssh
+
+- name: Configurar o fail2ban
+  ansible.builtin.copy:
+    src: jail.local
+    dest: /etc/fail2ban/jail.local
+    mode: "0644"
+  notify: Reiniciar fail2ban
+
+- name: Configurar o firewall
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0755"
+    validate: nft -c -f %s
+  notify: Recarregar firewall
+
+- name: Ligar o firewall no boot
+  ansible.builtin.systemd_service:
+    name: nftables
+    enabled: true
+    state: started
+
+- name: Ativar atualizações automáticas de segurança
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/apt/apt.conf.d/{{ item }}
+    mode: "0644"
+  loop:
+    - 20auto-upgrades
+    - 52unattended-upgrades-local
+
+- name: Criar o arquivo de swap
+  ansible.builtin.command:
+    cmd: "dd if=/dev/zero of=/swapfile bs=1M count={{ base_swap_size_mb }}"
+    creates: /swapfile
+  register: base_swapfile
+
+- name: Proteger o arquivo de swap
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+
+- name: Formatar e ligar o swap
+  ansible.builtin.shell:
+    cmd: mkswap /swapfile && swapon /swapfile
+  changed_when: true
+  when: base_swapfile is changed # noqa: no-handler
+
+- name: Ligar o swap no boot
+  ansible.posix.mount:
+    src: /swapfile
+    path: none
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Reduzir o uso de swap
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ base_swappiness }}"
+    sysctl_file: /etc/sysctl.d/90-swap.conf

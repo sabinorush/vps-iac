@@ -1,0 +1,8 @@
+// Gerenciado pelo Ansible: só atualizações de segurança, com reinício automático quando preciso.
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+  "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ base_reboot_time }}";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";

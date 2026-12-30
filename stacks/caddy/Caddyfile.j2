@@ -1,0 +1,27 @@
+# Gerenciado pelo Ansible a partir de apps.yml.
+{
+	servers {
+		trusted_proxies static {{ (cloudflare_ipv4 + cloudflare_ipv6) | join(' ') }}
+		trusted_proxies_strict
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+*.{{ domain }} {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+	}
+{% for name, app in apps.items() %}
+
+	@{{ name }} host {{ name }}.{{ domain }}
+	handle @{{ name }} {
+		reverse_proxy 127.0.0.1:{{ app.port }} {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+{% endfor %}
+
+	handle {
+		abort
+	}
+}

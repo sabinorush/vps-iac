@@ -1,0 +1,7 @@
+.terraform/
+*.tfplan
+*.retry
+# Segredos só entram no repositório criptografados (*.sops.*)
+secrets/*
+!secrets/*.sops.*
+!secrets/README.md

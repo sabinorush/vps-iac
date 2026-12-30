@@ -1,0 +1,53 @@
+name: Plan
+
+# Em cada PR: o que mudaria na Cloudflare (tofu plan) e na VPS (ansible --check), comentado no PR.
+on:
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # Só roda onde há um servidor de verdade: defina a variável DEPLOY_ENABLED=true no repositório.
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+      ANSIBLE_FORCE_COLOR: "0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ vars.SSH_KNOWN_HOSTS }}
+
+      - name: OpenTofu plan
+        run: |
+          set -o pipefail
+          sops exec-env secrets/cloudflare.sops.env \
+            'tofu -chdir=tofu plan -input=false -no-color -lock-timeout=5m' | tee "$RUNNER_TEMP/tofu.txt"
+
+      - name: Ansible --check
+        working-directory: ansible
+        run: |
+          set -o pipefail
+          ansible-playbook site.yml --check --diff -e ansible_ssh_private_key_file=~/.ssh/ci \
+            | tee "$RUNNER_TEMP/ansible.txt"
+
+      - name: Comentar no PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 .github/scripts/plan_comment.py "$RUNNER_TEMP/tofu.txt" "$RUNNER_TEMP/ansible.txt" > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR" --edit-last --create-if-none --body-file "$RUNNER_TEMP/comment.md"

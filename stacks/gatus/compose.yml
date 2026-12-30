@@ -1,0 +1,17 @@
+name: gatus
+services:
+  gatus:
+    image: twinproduction/gatus:v5.38.0
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - /srv/data/gatus/data:/data
+    networks: [infra]
+    mem_limit: 128m
+
+networks:
+  infra:
+    external: true

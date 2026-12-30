@@ -1,0 +1,32 @@
+- name: Instalar o restic
+  ansible.builtin.apt:
+    lock_timeout: 600 # num host recém-instalado, o apt do próprio sistema pode estar rodando
+    name: restic
+
+- name: Guardar o acesso ao repositório de backup
+  ansible.builtin.template:
+    src: restic.env.j2
+    dest: /etc/restic.env
+    mode: "0600"
+  no_log: true
+
+- name: Instalar o script de backup
+  ansible.builtin.copy:
+    src: backup.sh
+    dest: /usr/local/bin/backup
+    mode: "0755"
+
+- name: Instalar o serviço e o agendamento do backup
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop: [backup.service, backup.timer]
+  notify: Recarregar systemd
+
+- name: Ligar o backup noturno
+  ansible.builtin.systemd_service:
+    name: backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true

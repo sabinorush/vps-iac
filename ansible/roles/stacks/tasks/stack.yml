@@ -1,0 +1,75 @@
+- name: "Criar a pasta da stack | {{ stack.name }}"
+  ansible.builtin.file:
+    path: /srv/stacks/{{ stack.name }}
+    state: directory
+    mode: "0750"
+  register: stack_dir
+
+- name: "Criar as pastas de dados | {{ stack.name }}"
+  ansible.builtin.file:
+    path: /srv/data/{{ stack.name }}/{{ item.path }}
+    state: directory
+    owner: "{{ item.owner | default(omit) }}"
+    mode: "0750"
+  loop: "{{ stack.data_dirs | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: "Copiar os arquivos | {{ stack.name }}"
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: /srv/stacks/{{ stack.name }}/{{ item.path }}
+    mode: "0640"
+  loop: "{{ query('community.general.filetree', stacks_src ~ '/' ~ stack.name) | selectattr('state', '==', 'file') | rejectattr('path', 'search', '[.]j2$') }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: stacks_copied
+
+- name: "Gerar os arquivos com variáveis | {{ stack.name }}"
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: /srv/stacks/{{ stack.name }}/{{ item.path | regex_replace('[.]j2$', '') }}
+    mode: "0640"
+  loop: >-
+    {{ query('community.general.filetree', stacks_src ~ '/' ~ stack.name)
+       | selectattr('state', '==', 'file')
+       | selectattr('path', 'search', '[.]j2$')
+       | rejectattr('path', '==', '.env.j2') }}
+  loop_control:
+    label: "{{ item.path }}"
+  register: stacks_templated
+
+- name: "Gerar o .env com os segredos | {{ stack.name }}"
+  ansible.builtin.template:
+    src: "{{ stacks_src }}/{{ stack.name }}/.env.j2"
+    dest: /srv/stacks/{{ stack.name }}/.env
+    mode: "0600"
+  when: (stacks_src ~ '/' ~ stack.name ~ '/.env.j2') is file
+  no_log: true
+
+- name: "Criar o Banco da stack | {{ stack.name }}"
+  ansible.builtin.include_tasks: database.yml
+  when: stack.database is defined
+
+# No --check, uma stack nova ainda não tem a pasta na VPS e o compose não teria o que comparar.
+- name: "Subir os containers | {{ stack.name }}"
+  when: not (ansible_check_mode and stack_dir is changed)
+  community.docker.docker_compose_v2:
+    project_src: /srv/stacks/{{ stack.name }}
+    build: policy
+    remove_orphans: true
+    wait: true
+    wait_timeout: 180
+
+# O compose só recria um container quando o compose.yml ou o .env mudam.
+# Um arquivo montado (Caddyfile, config.yaml) que mudou pede reinício.
+- name: "Reiniciar se um arquivo montado mudou | {{ stack.name }}"
+  community.docker.docker_compose_v2:
+    project_src: /srv/stacks/{{ stack.name }}
+    state: restarted
+  when: >-
+    not (ansible_check_mode and stack_dir is changed) and
+    (stacks_copied.results + stacks_templated.results)
+    | selectattr('changed')
+    | rejectattr('item.path', 'in', ['compose.yml', 'Dockerfile'])
+    | list | length > 0

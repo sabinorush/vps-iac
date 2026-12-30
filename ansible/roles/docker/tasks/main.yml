@@ -1,0 +1,39 @@
+- name: Adicionar o repositório oficial do Docker
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/debian
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: stable
+    signed_by: https://download.docker.com/linux/debian/gpg
+
+- name: Instalar o Docker
+  ansible.builtin.apt:
+    lock_timeout: 600 # num host recém-instalado, o apt do próprio sistema pode estar rodando
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+      - python3-requests
+    update_cache: true
+
+- name: Limitar o tamanho dos logs dos containers
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: "{{ docker_daemon | to_nice_json }}\n"
+    mode: "0644"
+  notify: Reiniciar docker
+
+- name: Deixar o administrador usar o Docker
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: docker
+    append: true
+
+- name: Ligar o Docker no boot
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started

@@ -1,0 +1,41 @@
+domain: example.com
+admin_user: admin
+# Chaves públicas que entram como administrador (podem ficar no repositório).
+admin_ssh_keys:
+  - "ssh-ed25519 SUBSTITUA_PELA_SUA_CHAVE" # notebook
+  - "ssh-ed25519 SUBSTITUA_PELA_SUA_CHAVE" # github-actions
+stacks_src: "{{ playbook_dir }}/../stacks"
+
+# Ordem de subida. Cada stack é uma pasta em stacks/.
+#   database:   cria o Banco da stack nos Bancos compartilhados antes de subir
+#   extensions: extensões do Postgres que o Banco da stack precisa além do vector (só o administrador cria)
+#   data_dirs:  pastas em /srv/data/<stack>/, que entram no backup, com o dono que o container espera
+#   redis_db:   número do banco da stack no Redis compartilhado (um por stack, sem repetir)
+stacks:
+  - name: db
+    data_dirs:
+      - { path: postgres, owner: 999 } # usuário postgres da imagem
+      - { path: redis, owner: 999 } # usuário redis da imagem
+  - name: caddy
+    data_dirs: [{ path: data }, { path: config }]
+  - name: evolution
+    database: evolution
+    redis_db: 1
+    data_dirs: [{ path: instances }]
+  - name: umami
+    database: umami
+    extensions: [pgcrypto]
+  - name: gatus
+    data_dirs: [{ path: data }]
+
+# Stacks desinstaladas. O playbook derruba os containers e apaga da VPS as imagens, os arquivos,
+# os dados em /srv/data/<stack>/ e o Banco da stack. Não tem volta fora do backup.
+#   database: Banco da stack a apagar, com o usuário de mesmo nome
+#   roles:    outros usuários do Postgres que só existiam por causa dela
+# O nome fica aqui enquanto houver backup com a stack (3 meses): um restore a traria de volta.
+removed_stacks:
+  - name: n8n
+    database: n8n
+  - name: chatwoot
+    database: chatwoot
+    roles: [evolution_chatwoot]

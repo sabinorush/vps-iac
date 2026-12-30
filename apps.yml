@@ -1,0 +1,18 @@
+# Apps publicados: um subdomínio cada. Lido pelo OpenTofu (DNS e Access) e pelo Ansible (Caddy).
+#   port:         porta em 127.0.0.1 onde o app escuta na VPS
+#   panel:        true se o app só abre depois do login no Cloudflare Access
+#   public_paths: caminhos que ficam fora do Access (Webhooks)
+apps:
+  evolution:
+    port: 8081
+    panel: true
+    public_paths: []
+  # Analytics do site. O script e a coleta ficam públicos: quem chama é o navegador do visitante.
+  umami:
+    port: 3001
+    panel: true
+    public_paths: [script.js, api/send]
+  status:
+    port: 8080
+    panel: true
+    public_paths: []

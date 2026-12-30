@@ -1,0 +1,7 @@
+all:
+  hosts:
+    laboratorio:
+      ansible_host: 203.0.113.10 # IP da VPS: o mesmo valor de vps_ip em tofu/terraform.tfvars
+      ansible_user: admin
+      ansible_ssh_private_key_file: ~/.ssh/laboratorio
+      ansible_ssh_common_args: -o IdentitiesOnly=yes

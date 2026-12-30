@@ -1,0 +1,11 @@
+# Três chaves age abrem todos os segredos:
+#   1. a do notebook (~/.config/sops/age/keys.txt)
+#   2. a Chave de recuperação, guardada no gerenciador de senhas
+#   3. a do GitHub Actions (secret SOPS_AGE_KEY), criada por scripts/ci-keys.sh
+# Troque os valores no Bootstrap e rode "sops updatekeys secrets/*.sops.*".
+creation_rules:
+  - path_regex: secrets/.*\.sops\.(env|yml)$
+    age: >-
+      age1SUBSTITUA_PELA_SUA_CHAVE_PUBLICA,
+      age1SUBSTITUA_PELA_SUA_CHAVE_PUBLICA,
+      age1SUBSTITUA_PELA_SUA_CHAVE_PUBLICA

@@ -1,0 +1,33 @@
+- name: Montar o Laboratório
+  hosts: laboratorio
+  become: true
+  # Reinicia SSH, firewall e Docker mesmo se uma tarefa depois falhar;
+  # senão a configuração nova fica gravada e nunca entra em vigor.
+  force_handlers: true
+  vars_files:
+    - ../apps.yml
+  pre_tasks:
+    - name: Carregar os segredos
+      community.sops.load_vars:
+        file: ../secrets/vps.sops.yml
+      tags: always
+
+    - name: Buscar as faixas de IP da Cloudflare
+      ansible.builtin.uri:
+        url: https://api.cloudflare.com/client/v4/ips
+      register: cloudflare_ips
+      check_mode: false
+      delegate_to: localhost
+      become: false
+      tags: always
+
+    - name: Guardar as faixas de IP da Cloudflare
+      ansible.builtin.set_fact:
+        cloudflare_ipv4: "{{ cloudflare_ips.json.result.ipv4_cidrs }}"
+        cloudflare_ipv6: "{{ cloudflare_ips.json.result.ipv6_cidrs }}"
+      tags: always
+  roles:
+    - { role: base, tags: base }
+    - { role: docker, tags: docker }
+    - { role: stacks, tags: stacks }
+    - { role: backup, tags: backup }

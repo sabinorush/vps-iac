@@ -1,0 +1,101 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "timezone": "America/Sao_Paulo",
+  "schedule": [
+    "before 9am on monday"
+  ],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 5,
+  "labels": [
+    "dependencias"
+  ],
+  "packageRules": [
+    {
+      "description": "Caddy: a imagem base e a tag da imagem local mudam juntas",
+      "matchPackageNames": [
+        "caddy"
+      ],
+      "groupName": "caddy"
+    },
+    {
+      "description": "Postgres: só versões do mesmo major (pg18). Trocar de major exige migração manual",
+      "matchPackageNames": [
+        "pgvector/pgvector"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Ações do GitHub e ferramentas do CI num PR só",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "ferramentas do CI"
+    },
+    {
+      "matchPackageNames": [
+        "opentofu/opentofu",
+        "getsops/sops",
+        "ansible-core"
+      ],
+      "groupName": "ferramentas do CI"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Tag da imagem local do Caddy no compose segue a versão do Dockerfile",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "stacks/caddy/compose.yml"
+      ],
+      "matchStrings": [
+        "image: local/caddy-cloudflare:(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "caddy",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Versão do OpenTofu no CI",
+      "customType": "regex",
+      "managerFilePatterns": [
+        ".github/actions/setup/action.yml"
+      ],
+      "matchStrings": [
+        "tofu_version: (?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "opentofu/opentofu",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "description": "Versão do sops no CI",
+      "customType": "regex",
+      "managerFilePatterns": [
+        ".github/actions/setup/action.yml"
+      ],
+      "matchStrings": [
+        "v=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "getsops/sops",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "description": "Versão do ansible-core no CI",
+      "customType": "regex",
+      "managerFilePatterns": [
+        ".github/actions/setup/action.yml"
+      ],
+      "matchStrings": [
+        "ansible-core==(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "ansible-core",
+      "datasourceTemplate": "pypi"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+name: evolution
+services:
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.8
+    restart: unless-stopped
+    env_file: .env
+    # A 8080 do host é do Gatus.
+    ports:
+      - 127.0.0.1:8081:8080
+    volumes:
+      - /srv/data/evolution/instances:/evolution/instances
+    networks: [infra]
+    mem_limit: 768m
+
+networks:
+  infra:
+    external: true

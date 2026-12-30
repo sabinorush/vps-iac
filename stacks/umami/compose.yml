@@ -1,0 +1,20 @@
+name: umami
+services:
+  umami:
+    image: ghcr.io/umami-software/umami:3.5.1
+    restart: unless-stopped
+    env_file: .env
+    init: true
+    ports:
+      - 127.0.0.1:3001:3000
+    networks: [infra]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD-SHELL, curl -fsS http://127.0.0.1:3000/api/heartbeat]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+
+networks:
+  infra:
+    external: true

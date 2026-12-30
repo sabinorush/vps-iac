@@ -1,0 +1,49 @@
+# Reconstrução: depois de "make primeira-vez" num Debian limpo, traz de volta os dados do último backup.
+# Para as stacks, restaura /srv/data, recria cada Banco da stack a partir do dump e sobe tudo de novo.
+- name: Restaurar o último backup
+  hosts: laboratorio
+  become: true
+  tasks:
+    - name: Confirmar
+      ansible.builtin.pause:
+        prompt: "Isso apaga os dados atuais da VPS e põe o último backup no lugar. Digite 'restaurar' para seguir"
+      register: confirm
+      when: confirmar | default('') != 'restaurar' # sem terminal: -e confirmar=restaurar
+      failed_when: confirm.user_input | default('') != 'restaurar'
+
+    - name: Parar as stacks, menos os Bancos compartilhados
+      community.docker.docker_compose_v2:
+        project_src: /srv/stacks/{{ item.name }}
+        state: stopped
+      loop: "{{ stacks | rejectattr('name', '==', 'db') }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Restaurar os arquivos
+      ansible.builtin.shell:
+        cmd: set -a && . /etc/restic.env && restic restore latest --target / --exclude /srv/data/db/postgres
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Apagar os Bancos das stacks antes de carregar o dump
+      ansible.builtin.command:
+        cmd: docker exec postgres psql -U postgres -c 'DROP DATABASE IF EXISTS "{{ item.database }}" WITH (FORCE)'
+      changed_when: true
+      loop: "{{ stacks | selectattr('database', 'defined') }}"
+      loop_control:
+        label: "{{ item.database }}"
+
+    # Avisos de "role already exists" são esperados: os usuários já foram criados pelo site.yml.
+    - name: Carregar o dump do Postgres
+      ansible.builtin.shell:
+        cmd: set -o pipefail && gunzip -c /srv/backup/postgres.sql.gz | docker exec -i postgres psql -U postgres -q
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Subir as stacks de novo
+      community.docker.docker_compose_v2:
+        project_src: /srv/stacks/{{ item.name }}
+        state: present
+      loop: "{{ stacks }}"
+      loop_control:
+        label: "{{ item.name }}"

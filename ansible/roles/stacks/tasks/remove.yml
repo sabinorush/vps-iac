@@ -1,0 +1,38 @@
+# Desinstala uma stack: derruba os containers e apaga as imagens, os arquivos, os dados e o Banco dela.
+# Rodar de novo não muda nada, então o nome pode continuar em removed_stacks.
+- name: "Ver se a stack ainda está na VPS | {{ stack.name }}"
+  ansible.builtin.stat:
+    path: /srv/stacks/{{ stack.name }}/compose.yml
+  register: stack_compose
+
+- name: "Derrubar os containers | {{ stack.name }}"
+  community.docker.docker_compose_v2:
+    project_src: /srv/stacks/{{ stack.name }}
+    state: absent
+    remove_images: all
+    remove_volumes: true
+  when: stack_compose.stat.exists
+
+# O banco sai antes dos usuários: um usuário que ainda é dono de algo não pode ser apagado.
+# Cada item que já não existia gera um aviso "skipping"; se todos geraram, nada mudou.
+- name: "Apagar o Banco da stack e os usuários dela | {{ stack.name }}"
+  ansible.builtin.command:
+    cmd: docker exec -i postgres psql -U postgres -v ON_ERROR_STOP=1
+    stdin: |
+      DROP DATABASE IF EXISTS "{{ stack.database }}" WITH (FORCE);
+      {% for role in stack_roles %}
+      DROP ROLE IF EXISTS "{{ role }}";
+      {% endfor %}
+  vars:
+    stack_roles: "{{ [stack.database] + stack.roles | default([]) }}"
+  when: stack.database is defined
+  register: stack_dropped
+  changed_when: stack_dropped.stderr_lines | select('search', 'skipping') | list | length <= stack_roles | length
+
+- name: "Apagar os arquivos e os dados | {{ stack.name }}"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /srv/stacks/{{ stack.name }}
+    - /srv/data/{{ stack.name }}

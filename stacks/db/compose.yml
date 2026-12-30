@@ -1,0 +1,38 @@
+name: db
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    container_name: postgres
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - /srv/data/db/postgres:/var/lib/postgresql
+    networks: [infra]
+    shm_size: 128mb
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 10s
+      retries: 6
+
+  # Cada stack usa um banco numerado próprio (redis_db em ansible/group_vars/all.yml).
+  # noeviction: uma stack que usa o Redis como fila perde jobs se ele apagar chaves para liberar memória.
+  redis:
+    image: redis:8.12.1-alpine
+    container_name: redis
+    restart: unless-stopped
+    env_file: .env
+    command: >-
+      sh -c 'exec redis-server --requirepass "$$REDIS_PASSWORD"
+      --maxmemory 256mb --maxmemory-policy noeviction'
+    volumes:
+      - /srv/data/db/redis:/data
+    networks: [infra]
+    mem_limit: 384m
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      retries: 6
+
+networks:
+  infra:
+    external: true

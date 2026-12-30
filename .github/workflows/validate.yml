@@ -1,0 +1,39 @@
+name: Validar
+
+# Confere a sintaxe do código sem precisar de segredos nem de servidor.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tofu:
+    runs-on: ubuntu-latest
+    env:
+      TF_VAR_state_passphrase: valor-de-exemplo-so-para-validar
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.13.11
+      - run: tofu -chdir=tofu fmt -check
+      - run: tofu -chdir=tofu init -backend=false -input=false
+      - run: tofu -chdir=tofu validate
+
+  ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx install ansible-core==2.22.1
+      - run: ansible-galaxy collection install -r ansible/requirements.yml
+      - run: ansible-playbook site.yml restore.yml --syntax-check
+        working-directory: ansible
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck --severity=error scripts/*.sh ansible/roles/backup/files/backup.sh

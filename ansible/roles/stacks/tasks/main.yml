@@ -1,0 +1,19 @@
+- name: Criar a rede compartilhada entre as stacks
+  community.docker.docker_network:
+    name: infra
+
+- name: Subir cada stack, na ordem
+  ansible.builtin.include_tasks: stack.yml
+  loop: "{{ stacks }}"
+  loop_control:
+    loop_var: stack
+    label: "{{ stack.name }}"
+
+# Depois de subir as outras: o Postgres já está de pé para apagar o Banco da stack,
+# e o Caddy e o Gatus já não apontam mais para ela.
+- name: Desinstalar as stacks removidas
+  ansible.builtin.include_tasks: remove.yml
+  loop: "{{ removed_stacks }}"
+  loop_control:
+    loop_var: stack
+    label: "{{ stack.name }}"
